@@ -178,6 +178,30 @@ html, body, .stApp, p, li, label, button, input, textarea, th, td,
     box-shadow: 0 4px 14px rgba(27,36,48,0.10);}
 [data-testid="stChatMessage"] {background: transparent; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 1.1rem 0;}
 [data-testid="stChatMessage"] p {max-width: 78ch;}
+.voice-dock {position: fixed; right: 28px; bottom: 116px; z-index: 300; display: flex; align-items: center; gap: 10px;
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;}
+.voice-hint {display: none; max-width: 300px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px;
+    background: rgba(255,255,255,0.92); color: var(--ink); font-size: 0.85rem; line-height: 1.35;}
+.voice-btn {display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; cursor: pointer;
+    border: 1px solid var(--rule); border-radius: 999px; background: rgba(255,255,255,0.92); color: var(--ink);
+    font: inherit; font-size: 0.9rem; font-weight: 500;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.18s ease;}
+.voice-btn:hover {border-color: var(--accent); transform: translateY(-1px);}
+.voice-btn:disabled {opacity: 0.5; cursor: not-allowed; transform: none;}
+.voice-btn.on, .voice-mic.listening {background: var(--accent); border-color: var(--accent); color: #FFFFFF;}
+.voice-mic.listening {animation: ring 1.4s ease-out infinite;}
+@keyframes ring {0% {box-shadow: 0 0 0 0 rgba(31,95,91,0.5);} 100% {box-shadow: 0 0 0 14px rgba(31,95,91,0);}}
+[data-testid="stLayoutWrapper"]:has(> .st-key-fab) {position: fixed; right: 24px; bottom: 24px; z-index: 250; width: auto;}
+.st-key-fab a[data-testid="stPageLink-NavLink"] {background: var(--accent) !important; border-radius: 999px;
+    padding: 12px 22px; box-shadow: 0 8px 24px rgba(31,95,91,0.28);
+    transition: transform 0.2s ease, box-shadow 0.2s ease; animation: pulse 2.6s ease-out 1.5s 3;}
+.st-key-fab a[data-testid="stPageLink-NavLink"]:hover {transform: translateY(-2px); box-shadow: 0 12px 28px rgba(31,95,91,0.36);}
+.st-key-fab a[data-testid="stPageLink-NavLink"] p, .st-key-fab a[data-testid="stPageLink-NavLink"] span {color: #FFFFFF !important; font-weight: 500;}
+@keyframes pulse {0% {box-shadow: 0 0 0 0 rgba(31,95,91,0.5);} 70% {box-shadow: 0 0 0 16px rgba(31,95,91,0);} 100% {box-shadow: 0 0 0 0 rgba(31,95,91,0);}}
+@media (max-width: 640px) {
+    .voice-dock {right: 12px; bottom: 108px; flex-wrap: wrap; justify-content: flex-end;}
+    [data-testid="stLayoutWrapper"]:has(> .st-key-fab) {right: 14px; bottom: 16px;}
+}
 table {border-collapse: collapse; width: 100%; font-size: 0.93rem;}
 th {text-align: left; font-weight: 600; border-bottom: 2px solid var(--ink); padding: 8px 10px;}
 td {border-bottom: 1px solid var(--rule); padding: 8px 10px; vertical-align: top;}
@@ -197,7 +221,8 @@ td {border-bottom: 1px solid var(--rule); padding: 8px 10px; vertical-align: top
 """
 
 # Dark mode works by inverting the light design, so pure white here becomes pure black.
-DARK_CSS = "html {background-color: #FFFFFF; filter: invert(1) hue-rotate(180deg);} .stApp {background-color: #FFFFFF;}"
+DARK_CSS = ("html {background-color: #FFFFFF; filter: invert(1) hue-rotate(180deg);} "
+            ".stApp {background-color: #FFFFFF;} :root {--paper: #FFFFFF;}")
 LIGHT_CSS = "html {filter: none;}"
 
 def init_theme():
@@ -239,7 +264,10 @@ def navbar(pages, current):
             unsafe_allow_html=True)
         cols[n + 3].toggle("Dark mode", key="dark")
     st.query_params["theme"] = "dark" if st.session_state.get("dark") else "light"
-
+def assistant_fab(page):
+    # A floating button so visitors notice the assistant. It uses normal navigation, so nothing reloads.
+    with st.container(key="fab"):
+        st.page_link(page, label="Ask AI", icon=":material/mic:")
 def masthead(title, subtitle):
     st.markdown(f'<div class="masthead"><h1>{title}</h1><p>{subtitle}</p></div>', unsafe_allow_html=True)
 

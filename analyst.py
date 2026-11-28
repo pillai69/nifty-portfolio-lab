@@ -275,6 +275,55 @@ def template_explain(question, result, mode, label):
                        "This is fitted on past data, so treat it as an illustration, not a forecast.")
     out.append("This is based on historical daily prices and is not investment advice.")
     return "\n\n".join(out)
+# ---------- Quick price questions and spoken replies ----------
+PRICE_WORDS = re.compile(r"\b(price|prices|closing|close|closed|trading|quote|ltp|last traded|worth)\b")
+ANALYSE_WORDS = re.compile(r"\b(analy[sz]e|analysis|compare|comparison|risk|risky|sharpe|volatil\w*|drawdown|"
+                           r"beta|correlat\w*|returns?|performance)\b")
+
+def detect_intent(text):
+    t = text.lower()
+    return "price" if PRICE_WORDS.search(t) and not ANALYSE_WORDS.search(t) else "analyse"
+
+def asks_to_analyse(text):
+    return bool(re.search(r"\b(analy[sz]e|analysis|compare|comparison)\b", text.lower()))
+
+def price_answer(names):
+    # Latest closing price, straight from the data (no AI involved, so nothing can be made up)
+    today = pd.Timestamp.today().normalize()
+    end = today + pd.Timedelta(days=1)
+    start = end - pd.Timedelta(days=21)
+    tick = {n: NIFTY_STOCKS[n].replace(".NS", "") for n in names}
+    prices = load_prices(tuple(NIFTY_STOCKS[n] for n in names), str(start.date()), str(end.date()))
+    if prices is None or len(prices) < 2:
+        return None, None
+    prices = prices.rename(columns={v: k for k, v in tick.items()})
+    order = [n for n in names if n in prices.columns]
+    last, prev = prices.iloc[-1], prices.iloc[-2]
+    change = last / prev - 1
+    when = f"{prices.index[-1]:%A, %d %b %Y}"
+    lines = []
+    for n in order:
+        direction = "up" if change[n] >= 0 else "down"
+        lines.append(f"**{n}** last closed at ₹{last[n]:,.2f} on {when}, "
+                     f"{direction} {abs(change[n]):.2%} from the previous close.")
+    if prices.index[-1].normalize() != today:
+        lines.append("Today's close is not available yet (the market may still be open, or it is a weekend "
+                     "or holiday), so this is the latest close.")
+    lines.append("Prices come from Yahoo Finance and can be delayed. This is not investment advice.")
+    table = pd.DataFrame({"Last close": last[order], "Previous close": prev[order], "1-day": change[order]})
+    return "\n\n".join(lines), table
+
+def to_speech(text, limit=650):
+    # Turn the written answer into something that sounds natural when read aloud
+    t = re.sub(r"[*`#_]", "", text)
+    t = t.replace("₹", "rupees ").replace("%", " percent").replace("&", " and ")
+    t = re.sub(r"(?<![\w.])-(?=\d)", "minus ", t)
+    t = re.sub(r"(?<![\w.])\+(?=\d)", "plus ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    if len(t) > limit:
+        cut = t[:limit]
+        t = cut[:cut.rfind(". ") + 1] if ". " in cut else cut
+    return t
 
 # ---------- Explaining it with a free AI model ----------
 SYSTEM_PROMPT = (
@@ -326,6 +375,9 @@ def ask_llm(question, facts_json, history):
 
 def explain(question, result, mode, label, history, allow_ai):
     # Returns (text, source, note). Source is ai or builtin.
+    if result is None and asks_to_analyse(question):
+        return ("Which stocks should I analyse? Tell me the names, for example \"TCS and Infosys\", "
+                "and I will run the analysis."), "builtin", ""
     facts_json = json.dumps(result["facts"]) if result else ""
     why = ""
     if allow_ai and ai_available():

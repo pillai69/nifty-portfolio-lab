@@ -1,10 +1,13 @@
+import html
+
 import pandas as pd
 import streamlit as st
 import plotly.express as px
 
-from analyst import (resolve_universe, detect_start, compute_result, explain,
-                     ai_available, model_name, MAX_AI_CALLS)
+from analyst import (resolve_universe, detect_start, compute_result, explain, detect_intent,
+                     price_answer, to_speech, ai_available, model_name, MAX_AI_CALLS)
 from style import masthead, show, footer, COLORS
+from voice import inject_voice
 
 st.session_state.setdefault("chat", [])
 st.session_state.setdefault("ai_calls", 0)
@@ -17,7 +20,10 @@ if ai_available():
 else:
     st.caption("The analysis is calculated live from daily price data. Not investment advice.")
 
-FORMATS = {"Last close": "{:,.2f}", "1-day": "{:+.1%}", "1-year": "{:+.1%}", "Return (CAGR)": "{:.1%}",
+st.caption("Prefer to talk? Tap Speak at the bottom right and ask, for example: "
+           "\"analyse TCS and Infosys\" or \"closing price of HDFC today\". Replies can be read aloud.")
+
+FORMATS = {"Last close": "{:,.2f}", "Previous close": "{:,.2f}", "1-day": "{:+.1%}", "1-year": "{:+.1%}", "Return (CAGR)": "{:.1%}",
            "Volatility": "{:.1%}", "Sharpe": "{:.2f}", "Max Drawdown": "{:.1%}",
            "From 52-week high": "{:.1%}", "Beta vs Nifty": "{:.2f}"}
 
@@ -76,33 +82,45 @@ if prompt:
         result, table, fig, note = None, None, None, ""
         with st.status("Working on it", expanded=True) as status:
             names, mode, label = resolve_universe(prompt)
-            if names:
-                shown = ", ".join(names) if len(names) <= 8 else f"all {len(names)} stocks"
-                st.write(f"Stocks found: {shown}")
-                start = detect_start(prompt)
-                st.write(f"Downloading prices from {start:%b %Y}")
+            if names and mode == "named" and detect_intent(prompt) == "price":
+                # A quick price question: answered straight from the data, no AI involved
+                st.write(f"Stocks found: {', '.join(names)}")
+                st.write("Fetching the latest closing prices")
                 try:
-                    result = compute_result(names, start)
+                    text, table = price_answer(names)
                 except Exception:
-                    result = None
-                if result is None:
-                    st.write("Could not get enough price data for that request.")
-                else:
-                    st.write("Calculating return, risk, drawdown, beta and correlation")
-                    table, fig = build_visuals(result, mode)
+                    text, table = None, None
+                if text is None:
+                    text = "I could not fetch prices for that right now. Please try again in a moment."
             else:
-                st.write("No stock named, so I will answer the question directly.")
-            st.write("Writing the explanation")
-            allow_ai = st.session_state["ai_calls"] < MAX_AI_CALLS
-            text, source, note = explain(prompt, result, mode, label, history, allow_ai)
-            if source == "ai":
-                st.session_state["ai_calls"] += 1
-            if names and result is None:
-                text = ("I could not get enough price data for that. Try different stocks, "
-                        "a longer period, or ask again in a moment.")
+                if names:
+                    shown = ", ".join(names) if len(names) <= 8 else f"all {len(names)} stocks"
+                    st.write(f"Stocks found: {shown}")
+                    start = detect_start(prompt)
+                    st.write(f"Downloading prices from {start:%b %Y}")
+                    try:
+                        result = compute_result(names, start)
+                    except Exception:
+                        result = None
+                    if result is None:
+                        st.write("Could not get enough price data for that request.")
+                    else:
+                        st.write("Calculating return, risk, drawdown, beta and correlation")
+                        table, fig = build_visuals(result, mode)
+                else:
+                    st.write("No stock named, so I will answer the question directly.")
+                st.write("Writing the explanation")
+                allow_ai = st.session_state["ai_calls"] < MAX_AI_CALLS
+                text, source, note = explain(prompt, result, mode, label, history, allow_ai)
+                if source == "ai":
+                    st.session_state["ai_calls"] += 1
+                if names and result is None:
+                    text = ("I could not get enough price data for that. Try different stocks, "
+                            "a longer period, or ask again in a moment.")
             status.update(label="Analysis complete", state="complete", expanded=False)
 
-        msg = {"role": "assistant", "text": text, "note": note, "table": table, "fig": fig}
+        msg = {"role": "assistant", "text": text, "note": note, "table": table, "fig": fig,
+               "spoken": to_speech(text)}
         render(msg)
 
     st.session_state["chat"].append({"role": "user", "text": prompt})
@@ -115,5 +133,12 @@ if st.session_state["chat"]:
     if ai_available():
         st.caption(f"AI explanations used this session: {st.session_state['ai_calls']} of {MAX_AI_CALLS}. "
                    f"Model: {model_name()}.")
+
+# ---------- Voice: the latest reply is handed to the browser so it can be read aloud ----------
+chat = st.session_state["chat"]
+if chat and chat[-1]["role"] == "assistant":
+    spoken = html.escape(chat[-1].get("spoken") or to_speech(chat[-1]["text"]))
+    st.markdown(f'<div class="voice-reply" hidden>{len(chat)}::{spoken}</div>', unsafe_allow_html=True)
+inject_voice()
 
 footer()
