@@ -1,5 +1,6 @@
 import streamlit as st
-from style import init_theme, inject_css, navbar, assistant_fab
+from style import init_theme, inject_css, navbar
+from chatpop import chat_popover
 
 st.set_page_config(page_title="Nifty Portfolio Lab", page_icon=":material/show_chart:",
                    layout="wide", initial_sidebar_state="collapsed")
@@ -14,5 +15,5 @@ pages = [
 nav = st.navigation(pages, position="hidden")
 navbar(pages, nav)
 if nav.title != "Assistant":
-    assistant_fab(pages[1])
+    chat_popover(pages[1])
 nav.run()
