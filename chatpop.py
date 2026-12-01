@@ -1,6 +1,6 @@
 import streamlit as st
 
-from chatcore import init_chat, render, answer, history_for_ai
+from chatcore import init_chat, render, answer, history_for_ai, is_quick_chat
 
 STARTERS = ["Analyse TCS and Infosys", "Closing price of HDFC today"]
 
@@ -27,8 +27,11 @@ def chat_popover(full_page):
                 prompt = prompt.strip()[:400]
                 history = history_for_ai()
                 chat.append({"role": "user", "text": prompt})
-                with st.spinner("Working on it"):
+                if is_quick_chat(prompt, history):
                     msg = answer(prompt, history)
+                else:
+                    with st.spinner("Working on it"):
+                        msg = answer(prompt, history)
                 chat.append(msg)
                 st.rerun(scope="fragment")
             st.page_link(full_page, label="Open the full assistant, with voice", icon=":material/open_in_new:")

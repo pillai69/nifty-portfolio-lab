@@ -3,7 +3,7 @@ import html
 import streamlit as st
 
 from analyst import ai_available, model_name, to_speech, MAX_AI_CALLS
-from chatcore import init_chat, render, answer, history_for_ai
+from chatcore import init_chat, render, answer, history_for_ai, is_quick_chat
 from style import masthead, footer
 from voice import inject_voice
 
@@ -45,9 +45,12 @@ if prompt:
     with st.chat_message("user", avatar=":material/person:"):
         st.markdown(prompt)
     with st.chat_message("assistant", avatar=":material/insights:"):
-        with st.status("Working on it", expanded=True) as status:
-            msg = answer(prompt, history, step=st.write)
-            status.update(label="Analysis complete", state="complete", expanded=False)
+        if is_quick_chat(prompt, history):
+            msg = answer(prompt, history)
+        else:
+            with st.status("Working on it", expanded=True) as status:
+                msg = answer(prompt, history, step=st.write)
+                status.update(label="Done", state="complete", expanded=False)
         render(msg)
     chat.append({"role": "user", "text": prompt})
     chat.append(msg)
